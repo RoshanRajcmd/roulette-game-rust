@@ -39,7 +39,9 @@ pub fn start() {
             println!("!YOU LOSE!");
             break;
         }
-        else if 
+        else if shotgun.shells.is_empty(){
+            println!("!GAME DRAW!")
+        }
     }
 
     println!("Game Over!");
