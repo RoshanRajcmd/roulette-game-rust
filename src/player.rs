@@ -1,3 +1,4 @@
+
 use crate::item::Item;
 
 pub struct Player {
@@ -15,11 +16,23 @@ impl Player {
         }
     }
 
-    pub fn get_lives(&self) -> u8 {
-        return self.lives;
-    } 
+    pub fn get_name(&self) -> &str {
+        &self.name
+    }
 
-    pub fn set_lives(&mut self,  new_lives: u8){
-        self.lives = new_lives;
+    pub fn get_lives(&self) -> u8 {
+        self.lives
+    }
+
+    pub fn lose_life(&mut self) {
+        if self.lives > 0 {
+            self.lives -= 1;
+        }
+    }
+
+    pub fn heal(&mut self) {
+        if self.lives < 3 {
+            self.lives += 1;
+        }
     }
 }
