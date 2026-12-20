@@ -1,26 +1,36 @@
 use rand::seq::SliceRandom;
+use rand::{Rng, RngExt};
 use std::collections::VecDeque;
+use std::fmt;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shell {
     Live,
     Blank,
 }
 
+impl fmt::Display for Shell {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Shell::Live => write!(f, "LIVE"),
+            Shell::Blank => write!(f, "blank"),
+        }
+    }
+}
+
+#[derive(Default)]
 pub struct Shotgun {
-    pub shells: VecDeque<Shell>,
+    shells: VecDeque<Shell>,
 }
 
 impl Shotgun {
     const MAX_SHELLS: u8 = 5;
 
     pub fn new() -> Self {
-        Self {
-            shells: VecDeque::new(),
-        }
+        Self::default()
     }
 
-    pub fn load(&mut self, live: u8, blank: u8) {
+    pub fn load(&mut self, live: u8, blank: u8, rng: &mut impl Rng) {
         self.shells.clear();
         for _ in 0..live {
             self.shells.push_back(Shell::Live);
@@ -28,31 +38,30 @@ impl Shotgun {
         for _ in 0..blank {
             self.shells.push_back(Shell::Blank);
         }
-        // shuffle the shells after filling
-        self.shells.make_contiguous().shuffle(&mut rand::rng())
+        self.shells.make_contiguous().shuffle(rng);
     }
 
-    pub fn load_random(&mut self) {
-        let shell_count: u8 = rand::random_range(1..=Self::MAX_SHELLS);
-        let live_count: u8 = rand::random_range(1..=shell_count);
-        self.load(live_count, shell_count - live_count);
+    pub fn load_random(&mut self, rng: &mut impl Rng) {
+        let shell_count: u8 = rng.random_range(1..=Self::MAX_SHELLS);
+        let live_count: u8 = rng.random_range(1..=shell_count);
+        self.load(live_count, shell_count - live_count, rng);
     }
 
     pub fn fetch_counts(&self) -> (usize, usize) {
         let live = self.shells.iter().filter(|s| **s == Shell::Live).count();
-        return (live, self.remaining() - live);
+        (live, self.remaining() - live)
     }
 
     pub fn fire(&mut self) -> Option<Shell> {
-        return self.shells.pop_front();
+        self.shells.pop_front()
     }
 
     pub fn is_empty(&self) -> bool {
-        return self.shells.is_empty();
+        self.shells.is_empty()
     }
 
     pub fn remaining(&self) -> usize {
-        return self.shells.len();
+        self.shells.len()
     }
 
     pub fn peek(&self) -> Option<Shell> {
@@ -63,11 +72,14 @@ impl Shotgun {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
 
     #[test]
     fn load_counts_and_drain() {
+        let mut rng = StdRng::seed_from_u64(0);
         let mut gun = Shotgun::new();
-        gun.load(3, 2);
+        gun.load(3, 2, &mut rng);
         assert_eq!(gun.fetch_counts(), (3, 2));
         assert_eq!(gun.remaining(), 5);
         for _ in 0..5 {
@@ -79,12 +91,30 @@ mod tests {
 
     #[test]
     fn load_random_in_bounds() {
+        let mut rng = StdRng::seed_from_u64(42);
         let mut gun = Shotgun::new();
-        for _ in 0..100 {
-            gun.load_random();
+        for _ in 0..200 {
+            gun.load_random(&mut rng);
             let (live, blank) = gun.fetch_counts();
             assert!(live >= 1);
             assert!(live + blank <= 5);
         }
+    }
+
+    #[test]
+    fn same_seed_gives_same_order() {
+        let mut a = Shotgun::new();
+        let mut b = Shotgun::new();
+        a.load(3, 3, &mut StdRng::seed_from_u64(5));
+        b.load(3, 3, &mut StdRng::seed_from_u64(5));
+        assert_eq!(a.shells, b.shells);
+    }
+
+    #[test]
+    fn peek_does_not_consume() {
+        let mut gun = Shotgun::new();
+        gun.load(1, 0, &mut StdRng::seed_from_u64(0));
+        assert_eq!(gun.peek(), Some(Shell::Live));
+        assert_eq!(gun.remaining(), 1);
     }
 }

@@ -1,7 +1,6 @@
 use crate::item::Item;
 
 pub struct Player {
-    name: String,
     lives: u8,
     max_lives: u8,
     inventory: Vec<Item>,
@@ -10,17 +9,12 @@ pub struct Player {
 impl Player {
     const MAX_ITEMS: usize = 4;
 
-    pub fn new(name: String, max_lives: u8) -> Self {
+    pub fn new(max_lives: u8) -> Self {
         Self {
-            name,
             lives: max_lives,
             max_lives,
             inventory: Vec::new(),
         }
-    }
-
-    pub fn get_name(&self) -> &str {
-        &self.name
     }
 
     pub fn get_lives(&self) -> u8 {
@@ -31,8 +25,12 @@ impl Player {
         self.lives = self.lives.saturating_sub(amount);
     }
 
-    pub fn lose_life(&mut self) {
-        self.lose_lives(1);
+    pub fn get_max_lives(&self) -> u8 {
+        self.max_lives
+    }
+
+    pub fn is_full_health(&self) -> bool {
+        self.lives >= self.max_lives
     }
 
     pub fn heal(&mut self) {
@@ -58,6 +56,11 @@ impl Player {
         }
     }
 
+    // Index of the first copy of `item` in the inventory, if any.
+    pub fn find_item(&self, item: Item) -> Option<usize> {
+        self.inventory.iter().position(|i| *i == item)
+    }
+
     pub fn items(&self) -> &[Item] {
         &self.inventory
     }
@@ -69,22 +72,22 @@ mod test {
 
     #[test]
     fn new_stats_at_max() {
-        assert_eq!(Player::new("p".into(), 4).get_lives(), 4);
+        assert_eq!(Player::new(4).get_lives(), 4);
     }
 
     #[test]
     fn heal_caps_at_max() {
-        let mut p = Player::new("p".into(), 3);
+        let mut p = Player::new(3);
         p.heal();
         assert_eq!(p.get_lives(), 3);
-        p.lose_life();
+        p.lose_lives(1);
         p.heal();
         assert_eq!(p.get_lives(), 3);
     }
 
     #[test]
     fn add_item_caps_at_max() {
-        let mut p = Player::new("p".into(), 3);
+        let mut p = Player::new(3);
         for _ in 0..Player::MAX_ITEMS {
             assert!(p.add_item(Item::Beer));
         }
@@ -94,13 +97,13 @@ mod test {
 
     #[test]
     fn take_item_out_of_range_is_none() {
-        let mut p = Player::new("p".into(), 3);
+        let mut p = Player::new(3);
         assert_eq!(p.take_item(0), None);
     }
 
     #[test]
     fn take_item_removes_and_shifts() {
-        let mut p = Player::new("p".into(), 3);
+        let mut p = Player::new(3);
         p.add_item(Item::Beer);
         p.add_item(Item::HandSaw);
         assert_eq!(p.take_item(0), Some(Item::Beer));
@@ -109,7 +112,7 @@ mod test {
 
     #[test]
     fn lose_lives_floors_at_zero() {
-        let mut p = Player::new("p".into(), 3);
+        let mut p = Player::new(3);
         p.lose_lives(2);
         assert_eq!(p.get_lives(), 1);
         p.lose_lives(2);
@@ -117,10 +120,29 @@ mod test {
     }
 
     #[test]
-    fn lose_life_floors_at_zero() {
-        let mut p = Player::new("p".into(), 1);
-        p.lose_life();
-        p.lose_life();
+    fn lose_one_life_floors_at_zero() {
+        let mut p = Player::new(1);
+        p.lose_lives(1);
+        p.lose_lives(1);
         assert_eq!(p.get_lives(), 0);
+    }
+
+    #[test]
+    fn full_health_tracking() {
+        let mut p = Player::new(3);
+        assert!(p.is_full_health());
+        assert_eq!(p.get_max_lives(), 3);
+        p.lose_lives(1);
+        assert!(!p.is_full_health());
+    }
+
+    #[test]
+    fn find_item_returns_first_match() {
+        let mut p = Player::new(3);
+        p.add_item(Item::Beer);
+        p.add_item(Item::HandSaw);
+        p.add_item(Item::HandSaw);
+        assert_eq!(p.find_item(Item::HandSaw), Some(1));
+        assert_eq!(p.find_item(Item::Handcuffs), None);
     }
 }
