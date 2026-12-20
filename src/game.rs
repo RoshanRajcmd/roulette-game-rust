@@ -1,23 +1,42 @@
 use crate::player::Player;
+use crate::shotgun::{Shell, Shotgun};
 
 enum Turn {
     Player,
     Dealer,
 }
 
+#[derive(Debug, PartialEq)]
 enum TurnResult {
     KeepTurn,
     SwitchTurn,
     Quit,
 }
 
-fn present_items() {
-    println!("Enter 1: Lose a life");
-    println!("Enter 2: Heal");
-    println!("Enter 3: Quit");
+fn reload_if_empty(shotgun: &mut Shotgun) {
+    if shotgun.is_empty() {
+        shotgun.load_random();
+        let (live, blank) = shotgun.fetch_counts();
+        println!{"Reladed! Live:Blank | {}:{}", live, blank};
+    }
 }
 
-fn process_action(player: &mut Player) -> TurnResult {
+fn announce(shooter: &str, target: &str, shell: Shell) {
+    match shell {
+        Shell::Live => println!("{shooter} shoots {target}: LIVE! {target} loses a life."),
+        Shell::Blank => println!("{shooter} shoots {target}: blank."),
+    }
+}
+
+fn resolve_shoot(shell: Shell, shot_self: bool) -> (bool, TurnResult) {
+    match (shell, shot_self){
+        (Shell::Live, _) => (true, TurnResult::SwitchTurn),
+        (Shell::Blank, true) => (false, TurnResult::KeepTurn),
+        (Shell::Blank, false) => (false, TurnResult::SwitchTurn),
+    }
+}
+
+fn process_action(player: &mut Player, dealer: &mut Player, shotgun: &mut Shotgun) -> TurnResult {
     let mut choice = String::new();
 
     std::io::stdin()
@@ -25,18 +44,19 @@ fn process_action(player: &mut Player) -> TurnResult {
         .unwrap();
 
     match choice.trim() {
-        "1" => {
-            player.lose_life();
-            TurnResult::SwitchTurn
-        }
-
-        "2" => {
-            player.heal();
-            TurnResult::SwitchTurn
-        }
-
+        "1" | "2" => {
+            let shot_self = choice.trim() == "2";
+            let shell = shotgun.fire().expect("gun seems to be empty");
+            let (damage, result) = resolve_shoot(shell, shot_self);
+            let shooter = player.get_name().to_string();
+            let target = if shot_self { player } else { dealer };
+            announce(&shooter, target.get_name(), shell);
+            if damage {
+                target.lose_life();
+            }
+            result
+        },
         "3" => TurnResult::Quit,
-
         _ => {
             println!("Invalid choice!");
             TurnResult::KeepTurn
@@ -49,10 +69,12 @@ pub fn start() {
 
     let mut player = Player::new("Player".to_string());
     let mut dealer = Player::new("Dealer".to_string());
-
     let mut current_turn = Turn::Player;
+    let mut shotgun = Shotgun::new();
 
     loop {
+        reload_if_empty(&mut shotgun);
+
         println!(
             "\nLives remaining: You: {} | Dealer: {}",
             player.get_lives(),
@@ -73,20 +95,21 @@ pub fn start() {
         let result = match current_turn {
             Turn::Player => {
                 println!("\nYour turn!");
-                present_items();
-
-                process_action(&mut player)
+                println!("Enter 1: Shoot Dealer | 2: Shoot Yourself | 3: Quit");
+                process_action(&mut player, &mut dealer, &mut shotgun)
             }
 
             Turn::Dealer => {
                 println!("\nDealer's turn!");
-
-                // Temporary dealer behaviour:
-                // Dealer loses one life to simulate an action.
-                dealer.lose_life();
-
-                TurnResult::SwitchTurn
-            }
+                let shell = shotgun.fire().expect("gun seems to be empty");
+                // Always shoots the player
+                let (damage, result) = resolve_shoot(shell, false);
+                announce(dealer.get_name(), player.get_name(), shell);
+                if damage {
+                    player.lose_life();
+                }
+                result
+             }
         };
 
         match result {
@@ -109,4 +132,25 @@ pub fn start() {
     }
 
     println!("Game Over!");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn live_shell_always_damage_and_switches() {
+        assert_eq!(resolve_shoot(Shell::Live, true), (true, TurnResult::SwitchTurn));
+        assert_eq!(resolve_shoot(Shell::Live, false), (true, TurnResult::SwitchTurn));
+    }
+
+    #[test]
+    fn blank_on_self_keeps_turn() {
+        assert_eq!(resolve_shoot(Shell::Blank, true), (false, TurnResult::KeepTurn));
+    }
+
+    #[test]
+    fn blank_on_opponent_switches_turn() {
+        assert_eq!(resolve_shoot(Shell::Blank, false), (false, TurnResult::SwitchTurn));
+    }
 }
