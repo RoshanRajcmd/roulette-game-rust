@@ -9,6 +9,8 @@ pub struct Player {
 }
 
 impl Player {
+    const MAX_ITEMS: usize = 4;
+
     pub fn new(name: String, max_lives: u8) -> Self {
         Self {
             name,
@@ -37,6 +39,27 @@ impl Player {
             self.lives += 1;
         }
     }
+
+    pub fn add_item(&mut self, item: Item) -> bool {
+        if self.inventory.len() < Self::MAX_ITEMS {
+            self.inventory.push(item);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn take_item(&mut self, index: usize) -> Option<Item> {
+        if index < self.inventory.len() {
+            Some(self.inventory.remove(index))
+        } else {
+            None
+        }
+    }
+
+    pub fn items(&self) -> &[Item] {
+        &self.inventory
+    }
 }
 
 #[cfg(test)]
@@ -56,6 +79,31 @@ mod test {
         p.lose_life();
         p.heal();
         assert_eq!(p.get_lives(), 3);
+    }
+
+    #[test]
+    fn add_item_caps_at_max() {
+        let mut p = Player::new("p".into(), 3);
+        for _ in 0..Player::MAX_ITEMS {
+            assert!(p.add_item(Item::Beer));
+        }
+        assert!(!p.add_item(Item::Beer));
+        assert_eq!(p.items().len(), Player::MAX_ITEMS);
+    }
+
+    #[test]
+    fn take_item_out_of_range_is_none(){
+        let mut p = Player::new("p".into(), 3);
+        assert_eq!(p.take_item(0), None);
+    }
+
+    #[test]
+    fn take_item_removes_and_shifts() {
+        let mut p = Player::new("p".into(), 3);
+        p.add_item(Item::Beer);
+        p.add_item(Item::HandSaw);
+        assert_eq!(p.take_item(0), Some(Item::Beer));
+        assert_eq!(p.items(), &[Item::HandSaw]);
     }
 
     #[test]

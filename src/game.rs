@@ -1,3 +1,4 @@
+use crate::item::Item;
 use crate::player::Player;
 use crate::shotgun::{Shell, Shotgun};
 
@@ -16,7 +17,7 @@ enum TurnResult {
 enum RoundOutcome {
     PlayerWon,
     DealerWon,
-    Quit
+    Quit,
 }
 
 fn reload_if_empty(shotgun: &mut Shotgun) {
@@ -34,11 +35,31 @@ fn announce(shooter: &str, target: &str, shell: Shell) {
     }
 }
 
+fn choose_item(player: &mut Player) -> Option<Item> {
+    if player.items().is_empty() {
+        println!("No items.");
+        return None;
+    }
+    for (i, item) in player.items().iter().enumerate() {
+        println!("{}: {}", i + 1, item);
+    }
+    let mut input = String::new();
+    std::io::stdin().read_line(&mut input).unwrap();
+    let n: usize = input.trim().parse().ok()?;
+    player.take_item(n.checked_sub(1)?)
+}
+
 fn resolve_shoot(shell: Shell, shot_self: bool) -> (bool, TurnResult) {
     match (shell, shot_self){
         (Shell::Live, _) => (true, TurnResult::SwitchTurn),
         (Shell::Blank, true) => (false, TurnResult::KeepTurn),
         (Shell::Blank, false) => (false, TurnResult::SwitchTurn),
+    }
+}
+
+fn deal_items(player: &mut Player, count: usize){
+    for _ in 0..count {
+        player.add_item(Item::random());
     }
 }
 
@@ -148,6 +169,9 @@ pub fn start() {
     let mut player = Player::new("Player".to_string(), max_hp);
     let mut dealer = Player::new("Dealer".to_string(), max_hp);
     let mut shotgun = Shotgun::new();
+    let max_items = rand::random_range(1..=3);
+    deal_items(&mut player, max_items);
+    deal_items(&mut dealer, max_items);
 
     let outcome = play_round(&mut player, &mut dealer, &mut shotgun, Turn::Player);
     match outcome {
