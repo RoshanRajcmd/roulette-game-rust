@@ -7,15 +7,14 @@ You face a dealer across a shotgun loaded with a random mix of live and blank sh
 ## Rules
 
 - Both players start with a random amount of HP (2–4).
-- The shotgun holds 1–5 shells, with at least one live shell.
-- Live and blank shell counts are displayed on every reload.
+- The live and blank shell counts are displayed when the gun is loaded at the start of the round.
 - On each turn, you can choose one of the following actions:
   - **Shoot Dealer:** A live shell damages the dealer. The turn then passes to the dealer. A blank shell also passes the turn.
   - **Shoot Yourself:** A live shell damages you and passes the turn. A blank shell lets you keep your turn.
   - **Use Items:** Using an item does not end your turn.
   - **Quit:** Exit the game.
-- When the shotgun is empty, it automatically reloads before the next action.
-- When a round ends you can choose to play again; a session win/loss record is shown at the end.
+- The shotgun is loaded **once per round** and is never reloaded. It gets `2×HP−1` or `2×HP` live shells plus 1–2 blanks (4–6 shells at 2 HP, 8–10 at 4 HP). Damage can be split between the two players, so with that many live shells someone dies before the gun empties, unless items interfere (Cigarettes restore lives, Beer ejects shells). If the gun does run out while both players still have lives, the round is a **draw**.
+- When a round ends you can choose to play again; a session win/loss/draw record is shown at the end.
 - Each player starts with 1–3 random items. The maximum inventory capacity is 4.
 
 ### Items
@@ -28,7 +27,7 @@ You face a dealer across a shotgun loaded with a random mix of live and blank sh
 | Hand Saw | Makes the next live shot deal 2 damage. |
 | Handcuffs | Forces the dealer to skip its next turn. |
 
-The game ends when either player reaches 0 HP or the player quits.
+The round ends when either player reaches 0 HP, the shotgun runs empty (a draw), or the player quits. Beer can empty the gun early, so ejecting the last shell also ends the round in a draw.
 
 **Note:** Each game consists of one round. Items that would have no effect (Cigarettes at full health, a second Hand Saw, cuffing an already-cuffed opponent) are refused and **not** consumed.
 
@@ -39,7 +38,7 @@ The dealer follows simple, fixed rules (see `src/dealer_ai.rs`), in priority ord
 1. Smoke Cigarettes when hurt.
 2. Cuff you if you aren't already cuffed.
 3. If it knows the shell is live (Magnifying Glass, or deduced because only live shells remain): use the Hand Saw (if you have 2+ HP), then shoot you.
-4. If it knows the shell is blank: shoot itself to keep the turn.
+4. If it knows the shell is blank: shoot itself to keep the turn (with no reloads, this can burn the remaining shells into a draw).
 5. Otherwise peek with the Magnifying Glass, then play the odds from the public live/blank counts. At 1 HP it never gambles on itself, and may use Beer to eject a shell first.
 
 The dealer never sees your items' results, and only remembers a shell it actually peeked at.
@@ -99,5 +98,4 @@ cargo test -- --nocapture
 
 - All randomness goes through an injectable `Rng`, so tests use a seeded `StdRng` and are deterministic.
 - All input goes through a `BufRead`, so tests drive whole rounds with scripted input (including invalid input and EOF).
-- 62 unit tests, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` are clean.
-
+- 68 unit tests, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` are clean.

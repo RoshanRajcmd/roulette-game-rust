@@ -78,6 +78,8 @@ enum TurnResult {
 enum RoundOutcome {
     PlayerWon,
     DealerWon,
+    /// The gun ran out of shells with both players still alive.
+    Draw,
     Quit,
 }
 
@@ -229,7 +231,7 @@ struct Round {
 }
 
 impl Round {
-    /// Random HP (2-4, same for both) and 1-3 starting items each.
+    /// Random HP: same for both players
     fn new(rng: &mut impl Rng) -> Self {
         let max_hp: u8 = rng.random_range(2..=4);
         let mut player = Player::new(max_hp);
@@ -239,10 +241,13 @@ impl Round {
             player.add_item(Item::random(rng));
             dealer.add_item(Item::random(rng));
         }
+
+        let mut shotgun = Shotgun::new();
+        shotgun.load_for_hp(max_hp, rng);
         Self {
             player,
             dealer,
-            shotgun: Shotgun::new(),
+            shotgun,
             state: RoundState::default(),
             stats: RoundStats::default(),
         }
@@ -259,15 +264,6 @@ impl Round {
         match who {
             Turn::Player => &mut self.player,
             Turn::Dealer => &mut self.dealer,
-        }
-    }
-
-    fn reload_if_empty(&mut self, rng: &mut impl Rng) {
-        if self.shotgun.is_empty() {
-            self.shotgun.load_random(rng);
-            self.state.dealer_known_shell = None;
-            let (live, blank) = self.shotgun.fetch_counts();
-            println!("\nReloaded! Live:Blank | {live}:{blank}");
         }
     }
 
@@ -475,7 +471,9 @@ impl Round {
         self.take_shot(Turn::Dealer, false)
     }
 
-    fn play(&mut self, rng: &mut impl Rng, input: &mut impl BufRead, first: Turn) -> RoundOutcome {
+    fn play(&mut self, input: &mut impl BufRead, first: Turn) -> RoundOutcome {
+        let (live, blank) = self.shotgun.fetch_counts();
+        println!("\nShotgun loaded! Live:Blank | {live}:{blank}");
         let mut current = first;
         loop {
             if self.player.get_lives() == 0 {
@@ -484,7 +482,10 @@ impl Round {
             if self.dealer.get_lives() == 0 {
                 return RoundOutcome::PlayerWon;
             }
-            self.reload_if_empty(rng);
+            if self.shotgun.is_empty() {
+                println!("\nThe shotgun is empty!");
+                return RoundOutcome::Draw;
+            }
             self.print_status();
 
             let result = match current {
@@ -515,6 +516,7 @@ impl Round {
             match outcome {
                 RoundOutcome::PlayerWon => "You won!",
                 RoundOutcome::DealerWon => "The dealer won.",
+                RoundOutcome::Draw => "Draw: the shotgun ran out of shells.",
                 RoundOutcome::Quit => "You quit.",
             }
         );
@@ -528,8 +530,8 @@ impl Round {
         println!("Turns played:    {}", self.stats.turns);
         println!("Shots fired:     {}", self.stats.shots_fired);
         println!(
-            "Damage dealt:    You {} | Dealer {}",
-            self.stats.damage_to_dealer, self.stats.damage_to_player
+            "Damage taken:    You {} | Dealer {}",
+            self.stats.damage_to_player, self.stats.damage_to_dealer
         );
         println!(
             "Items used:      You {} | Dealer {}",
@@ -543,15 +545,17 @@ pub fn start() {
     let mut rng = rand::rng();
     let stdin = io::stdin();
     let mut input = stdin.lock();
-    let (mut wins, mut losses) = (0u32, 0u32);
+    let (mut wins, mut losses, mut draws) = (0u32, 0u32, 0u32);
 
     println!("=== Roulette ===");
-    println!("Outlast the dealer. Live shells hurt, blanks don't.");
+    println!(
+        "Outlast the dealer. Live shells hurt, blanks don't. Run out of shells and it's a draw."
+    );
 
     loop {
         println!("\nStarting the game...");
         let mut round = Round::new(&mut rng);
-        let outcome = round.play(&mut rng, &mut input, Turn::Player);
+        let outcome = round.play(&mut input, Turn::Player);
         match outcome {
             RoundOutcome::PlayerWon => {
                 wins += 1;
@@ -560,6 +564,10 @@ pub fn start() {
             RoundOutcome::DealerWon => {
                 losses += 1;
                 println!("\nYOU LOSE!");
+            }
+            RoundOutcome::Draw => {
+                draws += 1;
+                println!("\nDRAW! The shotgun is empty and both of you are still standing.");
             }
             RoundOutcome::Quit => println!("\nYou quit the game."),
         }
@@ -570,7 +578,7 @@ pub fn start() {
         }
     }
 
-    println!("\nSession record: {wins} win(s), {losses} loss(es).");
+    println!("\nSession record: {wins} win(s), {losses} loss(es), {draws} draw(s).");
     println!("Game Over!");
 }
 
@@ -879,24 +887,41 @@ mod tests {
     // --- full rounds -----------------------------------------------------
 
     #[test]
-    fn full_round_always_ends_with_a_winner() {
-        for seed in 0..100 {
+    fn full_round_always_ends_with_a_winner_or_a_draw() {
+        let (mut wins, mut losses, mut draws) = (0, 0, 0);
+        for seed in 0..200 {
             let mut rng = StdRng::seed_from_u64(seed);
             let mut round = Round::new(&mut rng);
             // Player always shoots the dealer; 500 scripted inputs is plenty.
             let mut input = Cursor::new("1\n".repeat(500));
-            let outcome = round.play(&mut rng, &mut input, Turn::Player);
+            let outcome = round.play(&mut input, Turn::Player);
+            match outcome {
+                RoundOutcome::PlayerWon => {
+                    wins += 1;
+                    assert_eq!(round.dealer.get_lives(), 0);
+                }
+                RoundOutcome::DealerWon => {
+                    losses += 1;
+                    assert_eq!(round.player.get_lives(), 0);
+                }
+                RoundOutcome::Draw => {
+                    draws += 1;
+                    assert!(round.shotgun.is_empty());
+                    assert!(round.player.get_lives() > 0);
+                    assert!(round.dealer.get_lives() > 0);
+                }
+                RoundOutcome::Quit => panic!("seed {seed} unexpectedly quit"),
+            }
+            // The gun is never reloaded: at most MAX_SHELLS shells are ever fired.
             assert!(
-                matches!(outcome, RoundOutcome::PlayerWon | RoundOutcome::DealerWon),
-                "seed {seed} ended with {outcome:?}"
+                round.stats.shots_fired <= Shotgun::MAX_SHELLS as u32,
+                "seed {seed}"
             );
-            let loser = if outcome == RoundOutcome::PlayerWon {
-                &round.dealer
-            } else {
-                &round.player
-            };
-            assert_eq!(loser.get_lives(), 0);
         }
+        // Sanity: the simulation exercises every ending.
+        assert!(wins > 0 && losses > 0, "{wins}/{losses}/{draws}");
+        // Draws only come from items (heals / ejected live shells) and stay uncommon.
+        assert!(draws * 4 < 200, "too many draws: {draws}/200");
     }
 
     #[test]
@@ -905,7 +930,7 @@ mod tests {
             let mut rng = StdRng::seed_from_u64(seed);
             let mut round = Round::new(&mut rng);
             let mut input = Cursor::new("1\n".repeat(500));
-            let outcome = round.play(&mut rng, &mut input, Turn::Player);
+            let outcome = round.play(&mut input, Turn::Player);
             (
                 outcome,
                 round.player.get_lives(),
@@ -920,7 +945,7 @@ mod tests {
     fn quitting_mid_round_reports_quit() {
         let mut rng = StdRng::seed_from_u64(3);
         let mut round = Round::new(&mut rng);
-        let outcome = round.play(&mut rng, &mut Cursor::new("3\n"), Turn::Player);
+        let outcome = round.play(&mut Cursor::new("3\n"), Turn::Player);
         assert_eq!(outcome, RoundOutcome::Quit);
     }
 
@@ -928,8 +953,74 @@ mod tests {
     fn closed_stdin_mid_round_quits_instead_of_panicking() {
         let mut rng = StdRng::seed_from_u64(4);
         let mut round = Round::new(&mut rng);
-        let outcome = round.play(&mut rng, &mut Cursor::new(""), Turn::Player);
+        let outcome = round.play(&mut Cursor::new(""), Turn::Player);
         assert_eq!(outcome, RoundOutcome::Quit);
+    }
+
+    #[test]
+    fn running_out_of_shells_with_both_alive_is_a_draw() {
+        let mut round = round_with(3, 3);
+        load(&mut round, 0, 2);
+        // Player shoots self twice (blank, blank): gun empty, nobody hurt.
+        let outcome = round.play(&mut Cursor::new("2\n2\n"), Turn::Player);
+        assert_eq!(outcome, RoundOutcome::Draw);
+        assert_eq!(round.player.get_lives(), 3);
+        assert_eq!(round.dealer.get_lives(), 3);
+    }
+
+    #[test]
+    fn the_gun_is_never_reloaded_mid_round() {
+        let mut round = round_with(4, 4);
+        load(&mut round, 1, 1);
+        let outcome = round.play(&mut Cursor::new("1\n".repeat(50)), Turn::Player);
+        assert_eq!(round.stats.shots_fired, 2);
+        assert!(round.shotgun.is_empty());
+        assert!(matches!(
+            outcome,
+            RoundOutcome::Draw | RoundOutcome::PlayerWon | RoundOutcome::DealerWon
+        ));
+    }
+
+    #[test]
+    fn beer_emptying_the_gun_ends_the_round_as_a_draw() {
+        let mut round = round_with(3, 3);
+        load(&mut round, 1, 0);
+        round.player.add_item(Item::Beer);
+        // 4 = use item, 1 = Beer: ejects the only shell.
+        let outcome = round.play(&mut Cursor::new("4\n1\n"), Turn::Player);
+        assert_eq!(outcome, RoundOutcome::Draw);
+    }
+
+    #[test]
+    fn a_kill_on_the_last_shell_is_a_win_not_a_draw() {
+        let mut round = round_with(3, 1);
+        load(&mut round, 1, 0);
+        let outcome = round.play(&mut Cursor::new("1\n"), Turn::Player);
+        assert_eq!(outcome, RoundOutcome::PlayerWon);
+    }
+
+    #[test]
+    fn without_items_the_gun_cannot_run_dry() {
+        // The pigeonhole guarantee: with >= 2*hp-1 live shells and no healing or
+        // ejecting, one player always dies before the gun is empty.
+        for seed in 0..500 {
+            let mut rng = StdRng::seed_from_u64(seed);
+            let mut round = Round::new(&mut rng);
+            while !round.player.items().is_empty() {
+                round.player.take_item(0);
+            }
+            while !round.dealer.items().is_empty() {
+                round.dealer.take_item(0);
+            }
+            let script: String = (0..500)
+                .map(|_| if rng.random_bool(0.5) { "1\n" } else { "2\n" })
+                .collect();
+            let outcome = round.play(&mut Cursor::new(script), Turn::Player);
+            assert!(
+                matches!(outcome, RoundOutcome::PlayerWon | RoundOutcome::DealerWon),
+                "seed {seed} ended with {outcome:?}"
+            );
+        }
     }
 
     #[test]
@@ -942,6 +1033,10 @@ mod tests {
             assert_eq!(round.dealer.get_max_lives(), hp);
             assert!((1..=3).contains(&round.player.items().len()));
             assert_eq!(round.player.items().len(), round.dealer.items().len());
+            let (live, blank) = round.shotgun.fetch_counts();
+            let total = live + blank;
+            assert!(total > hp as usize && total <= Shotgun::MAX_SHELLS as usize);
+            assert!(live >= 2 * hp as usize - 1 && (1..=2).contains(&blank));
         }
     }
 
@@ -958,7 +1053,7 @@ mod tests {
         }
         round.dealer.take_item(0);
         let mut input = Cursor::new("4\n1\n1\n3\n");
-        let outcome = round.play(&mut rng, &mut input, Turn::Player);
+        let outcome = round.play(&mut input, Turn::Player);
         assert_eq!(outcome, RoundOutcome::Quit);
         // Player shot the dealer once (a blank), the dealer was skipped, and the
         // player got the next turn, where they quit: no shot from the dealer.

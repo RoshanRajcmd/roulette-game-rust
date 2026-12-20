@@ -16,9 +16,9 @@ pub struct DealerView<'a> {
     pub items: &'a [Item],
     /// The current shell, if the dealer peeked at it with the Magnifying Glass.
     pub known_shell: Option<Shell>,
-    /// Live shells still in the gun (public: shown on every reload).
+    /// Live shells still in the gun (public: shown when the gun is loaded).
     pub live_left: usize,
-    /// Blank shells still in the gun (public: shown on every reload).
+    /// Blank shells still in the gun (public: shown when the gun is loaded).
     pub blank_left: usize,
     pub saw_active: bool,
     pub player_cuffed: bool,
