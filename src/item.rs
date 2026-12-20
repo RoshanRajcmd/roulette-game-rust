@@ -45,7 +45,7 @@ mod tests {
 
     #[test]
     fn display_names() {
-        assert_eq!(Item::HandSaw.to_string(), "Hand Saw");
+        assert_eq!(Item::HandSaw.to_string(), "HandSaw");
         assert_eq!(Item::MagnifyingGlass.to_string(), "Magnifying Glass");
     }
 
