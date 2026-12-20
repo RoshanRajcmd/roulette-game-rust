@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use rand::seq::SliceRandom;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Shell {
@@ -11,6 +12,8 @@ pub struct Shotgun {
 }
 
 impl Shotgun {
+    const MAX_SHELLS: u8 = 5;
+
     pub fn new() -> Self {
         Self {
             shells: VecDeque::new(),
@@ -25,6 +28,19 @@ impl Shotgun {
         for _ in 0..blank {
             self.shells.push_back(Shell::Blank);
         }
+        // shuffle the shells after filling
+        self.shells.make_contiguous().shuffle(&mut rand::rng())
+    }
+
+    pub fn load_random(&mut self){
+        let shell_count: u8 = rand::random_range(1..=Self::MAX_SHELLS);
+        let live_count: u8 = rand::random_range(1..=shell_count);
+        self.load(live_count, shell_count - live_count);
+    }
+
+    pub fn fetch_counts(&self) -> (usize, usize) {
+        let live = self.shells.iter().filter(|s| **s == Shell::Live).count();
+        return (live, self.remaining() - live);
     }
 
     pub fn fire(&mut self) -> Option<Shell> {
@@ -45,13 +61,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fires_in_order_then_none() {
+    fn load_counts_and_drain() {
         let mut gun = Shotgun::new();
-        gun.load(1, 1);
-        assert_eq!(gun.remaining(), 2);
-        assert_eq!(gun.fire(), Some(Shell::Live));
-        assert_eq!(gun.fire(), Some(Shell::Blank));
+        gun.load(3, 2);
+        assert_eq!(gun.fetch_counts(), (3, 2));
+        assert_eq!(gun.remaining(), 5);
+        for _ in 0..5 {
+            assert!(gun.fire().is_some());
+        }
         assert_eq!(gun.fire(), None);
         assert!(gun.is_empty());
+    }
+
+    #[test]
+    fn load_random_in_bounds()
+    {
+        let mut gun = Shotgun::new();
+        for _ in 0..100 {
+            gun.load_random();
+            let(live, blank) = gun.fetch_counts();
+            assert!(live >= 1);
+            assert!(live + blank <= 5);
+        }
     }
 }
