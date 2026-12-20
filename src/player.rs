@@ -1,4 +1,3 @@
-
 use crate::item::Item;
 
 pub struct Player {
@@ -94,7 +93,7 @@ mod test {
     }
 
     #[test]
-    fn take_item_out_of_range_is_none(){
+    fn take_item_out_of_range_is_none() {
         let mut p = Player::new("p".into(), 3);
         assert_eq!(p.take_item(0), None);
     }

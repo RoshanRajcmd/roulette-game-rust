@@ -1,5 +1,5 @@
-use std::collections::VecDeque;
 use rand::seq::SliceRandom;
+use std::collections::VecDeque;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Shell {
@@ -32,7 +32,7 @@ impl Shotgun {
         self.shells.make_contiguous().shuffle(&mut rand::rng())
     }
 
-    pub fn load_random(&mut self){
+    pub fn load_random(&mut self) {
         let shell_count: u8 = rand::random_range(1..=Self::MAX_SHELLS);
         let live_count: u8 = rand::random_range(1..=shell_count);
         self.load(live_count, shell_count - live_count);
@@ -78,12 +78,11 @@ mod tests {
     }
 
     #[test]
-    fn load_random_in_bounds()
-    {
+    fn load_random_in_bounds() {
         let mut gun = Shotgun::new();
         for _ in 0..100 {
             gun.load_random();
-            let(live, blank) = gun.fetch_counts();
+            let (live, blank) = gun.fetch_counts();
             assert!(live >= 1);
             assert!(live + blank <= 5);
         }
