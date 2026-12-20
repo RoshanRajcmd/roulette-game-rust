@@ -13,6 +13,12 @@ enum TurnResult {
     Quit,
 }
 
+enum RoundOutcome {
+    PlayerWon,
+    DealerWon,
+    Quit
+}
+
 fn reload_if_empty(shotgun: &mut Shotgun) {
     if shotgun.is_empty() {
         shotgun.load_random();
@@ -64,11 +70,17 @@ fn process_action(player: &mut Player, dealer: &mut Player, shotgun: &mut Shotgu
     }
 }
 
-pub fn start() {
+fn play_round(
+    player: &mut Player,
+    dealer: &mut Player,
+    shotgun: &mut Shotgun,
+    mut current_turn: Turn,
+) -> RoundOutcome {
     println!("Starting the game...");
 
-    let mut player = Player::new("Player".to_string());
-    let mut dealer = Player::new("Dealer".to_string());
+    let max_hp = rand::random_range(2..=4);
+    let mut player = Player::new("Player".to_string(), max_hp);
+    let mut dealer = Player::new("Dealer".to_string(), max_hp);
     let mut current_turn = Turn::Player;
     let mut shotgun = Shotgun::new();
 
@@ -83,13 +95,11 @@ pub fn start() {
 
         // Check game-over condition
         if player.get_lives() == 0 {
-            println!("YOU LOSE!");
-            break;
+            return RoundOutcome::DealerWon;
         }
 
         if dealer.get_lives() == 0 {
-            println!("YOU WIN!");
-            break;
+            return RoundOutcome::PlayerWon;
         }
 
         let result = match current_turn {
@@ -109,7 +119,7 @@ pub fn start() {
                     player.lose_life();
                 }
                 result
-             }
+            }
         };
 
         match result {
@@ -125,12 +135,26 @@ pub fn start() {
             }
 
             TurnResult::Quit => {
-                println!("You quit the game.");
-                break;
+                return RoundOutcome::Quit;
             }
         }
     }
+}
 
+pub fn start() {
+    println!("Starting the game...");
+
+    let max_hp = rand::random_range(2..=4);
+    let mut player = Player::new("Player".to_string(), max_hp);
+    let mut dealer = Player::new("Dealer".to_string(), max_hp);
+    let mut shotgun = Shotgun::new();
+
+    let outcome = play_round(&mut player, &mut dealer, &mut shotgun, Turn::Player);
+    match outcome {
+        RoundOutcome::PlayerWon => println!("YOU WIN!"),
+        RoundOutcome::DealerWon => println!("YOU LOSE!"),
+        RoundOutcome::Quit => println!("You quit the game."),
+    }
     println!("Game Over!");
 }
 
