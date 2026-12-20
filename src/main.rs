@@ -1,3 +1,4 @@
+mod dealer_ai;
 mod game;
 mod item;
 mod player;

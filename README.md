@@ -15,6 +15,7 @@ You face a dealer across a shotgun loaded with a random mix of live and blank sh
   - **Use Items:** Using an item does not end your turn.
   - **Quit:** Exit the game.
 - When the shotgun is empty, it automatically reloads before the next action.
+- When a round ends you can choose to play again; a session win/loss record is shown at the end.
 - Each player starts with 1–3 random items. The maximum inventory capacity is 4.
 
 ### Items
@@ -29,7 +30,19 @@ You face a dealer across a shotgun loaded with a random mix of live and blank sh
 
 The game ends when either player reaches 0 HP or the player quits.
 
-**Note:** Each game consists of one round.
+**Note:** Each game consists of one round. Items that would have no effect (Cigarettes at full health, a second Hand Saw, cuffing an already-cuffed opponent) are refused and **not** consumed.
+
+### The dealer
+
+The dealer follows simple, fixed rules (see `src/dealer_ai.rs`), in priority order:
+
+1. Smoke Cigarettes when hurt.
+2. Cuff you if you aren't already cuffed.
+3. If it knows the shell is live (Magnifying Glass, or deduced because only live shells remain): use the Hand Saw (if you have 2+ HP), then shoot you.
+4. If it knows the shell is blank: shoot itself to keep the turn.
+5. Otherwise peek with the Magnifying Glass, then play the odds from the public live/blank counts. At 1 HP it never gambles on itself, and may use Beer to eject a shell first.
+
+The dealer never sees your items' results, and only remembers a shell it actually peeked at.
 
 ## Requirements
 
@@ -71,40 +84,20 @@ cargo test -- --nocapture
 
 > **Design Notes:** Game rules are implemented using small, pure functions such as `resolve_shoot`, `next_turn`, and `decide`. This keeps the game logic easy to understand and unit test. I/O operations are separated into functions such as `process_action`, `choose_item`, and `start`.
 
-## To Do
+## Project layout
 
-The remaining work is divided into learning chunks, with each chunk introducing or reinforcing a Rust concept through a game feature.
+| File                | Purpose                                                        |
+| ------------------- | -------------------------------------------------------------- |
+| `src/main.rs`       | Entry point.                                                   |
+| `src/game.rs`       | Round state, turn flow, items, input handling, summary.        |
+| `src/dealer_ai.rs`  | Pure `decide()` function for the dealer.                       |
+| `src/shotgun.rs`    | Shell queue, loading and firing.                               |
+| `src/player.rs`     | Lives and inventory.                                           |
+| `src/item.rs`       | The five items.                                                |
 
-### 1. Dealer AI
+## Testing notes
 
-- [ ] Implement a pure `decide()` function with unit tests.
-- [ ] Create a shared `apply_item` function for both player and dealer.
-- [ ] Integrate `decide()` into the dealer turn.
-- [ ] Update `apply_item` to accept the user of the item (`Turn`).
-- [ ] Make the dealer remember the shell revealed by the Magnifying Glass using `dealer_known_shell`.
-- [ ] Clear the dealer's remembered shell after any shot or Beer usage.
-- [ ] Update dealer decision rules:
-  - Use the Magnifying Glass when the current shell is unknown.
-  - Use the Hand Saw when the current shell is known to be live.
-- [ ] Make dealer shots respect `saw_active` by passing `RoundState` to `dealer_shoot`.
-- [ ] Optionally implement dealer usage of Beer and Handcuffs (requires a `player_cuffed` flag).
+- All randomness goes through an injectable `Rng`, so tests use a seeded `StdRng` and are deterministic.
+- All input goes through a `BufRead`, so tests drive whole rounds with scripted input (including invalid input and EOF).
+- 62 unit tests, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` are clean.
 
-### 2. Input Handling & Error Management
-
-- [ ] Replace `unwrap()` on stdin reads and `expect()` on `fire()` calls where input-driven errors are possible.
-- [ ] Add a retry loop for invalid menu input.
-- [ ] Handle stdin EOF gracefully without panicking.
-
-### 3. Additional Testing
-
-- [ ] Introduce injectable RNG for deterministic tests.
-- [ ] Add a complete round simulation test.
-
-### 4. Polish & Quality of Life
-
-- [ ] Clear all compiler and Clippy warnings.
-- [ ] Run `cargo fmt` and `cargo clippy` cleanly.
-- [ ] Improve prompts and status displays:
-  - Show player and dealer inventories.
-  - Display a round summary.
-- [ ] Add a play-again option.
