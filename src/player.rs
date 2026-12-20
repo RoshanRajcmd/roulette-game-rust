@@ -28,10 +28,12 @@ impl Player {
         self.lives
     }
 
+    pub fn lose_lives(&mut self, amount: u8) {
+        self.lives = self.lives.saturating_sub(amount);
+    }
+
     pub fn lose_life(&mut self) {
-        if self.lives > 0 {
-            self.lives -= 1;
-        }
+        self.lose_lives(1);
     }
 
     pub fn heal(&mut self) {
@@ -104,6 +106,15 @@ mod test {
         p.add_item(Item::HandSaw);
         assert_eq!(p.take_item(0), Some(Item::Beer));
         assert_eq!(p.items(), &[Item::HandSaw]);
+    }
+
+    #[test]
+    fn lose_lives_floors_at_zero() {
+        let mut p = Player::new("p".into(), 3);
+        p.lose_lives(2);
+        assert_eq!(p.get_lives(), 1);
+        p.lose_lives(2);
+        assert_eq!(p.get_lives(), 0);
     }
 
     #[test]

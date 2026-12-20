@@ -54,6 +54,10 @@ impl Shotgun {
     pub fn remaining(&self) -> usize {
         return self.shells.len();
     }
+
+    pub fn peek(&self) -> Option<Shell> {
+        self.shells.front().copied()
+    }
 }
 
 #[cfg(test)]
